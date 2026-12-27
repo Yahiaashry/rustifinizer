@@ -55,9 +55,13 @@ pub fn verify_generated_project(
 
     let mut code_identifiers = HashSet::new();
     let mut string_literals = Vec::new();
+    let mut stubs_remaining = 0usize;
     for file_path in &rust_files {
         let contents = fs::read_to_string(file_path)?;
         scan_rust_source(&contents, &mut code_identifiers, &mut string_literals);
+        if !is_in_tests_dir(file_path) {
+            stubs_remaining += count_stub_markers(&contents);
+        }
     }
 
     let (route_parity_ratio, missing_routes) = compute_route_parity(ir, &string_literals);
@@ -69,6 +73,7 @@ pub fn verify_generated_project(
         cargo_test_passed,
         route_parity_ratio,
         symbol_parity_ratio,
+        stubs_remaining,
         missing_routes,
         missing_symbols,
         compiler_stdout,
@@ -120,9 +125,13 @@ pub fn render_verification_markdown(report: &VerificationReport) -> String {
         report.missing_routes.len()
     ));
     md.push_str(&format!(
-        "| Symbol Parity | {:.1}% ({} missing) |\n\n",
+        "| Symbol Parity | {:.1}% ({} missing) |\n",
         report.symbol_parity_ratio * 100.0,
         report.missing_symbols.len()
+    ));
+    md.push_str(&format!(
+        "| Stubs Remaining | {} |\n\n",
+        report.stubs_remaining
     ));
 
     md.push_str("## Missing Routes\n\n");
@@ -205,6 +214,25 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn is_in_tests_dir(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == "tests")
+}
+
+/// Count unimplemented scaffold stubs (`body preserved for manual/LLM refinement`,
+/// `todo!(`, or `unimplemented!(`) so an LLM agent can track remaining porting work.
+fn count_stub_markers(source: &str) -> usize {
+    source
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim();
+            trimmed.contains("body preserved for manual/LLM refinement")
+                || trimmed.contains("todo!(")
+                || trimmed.contains("unimplemented!(")
+        })
+        .count()
 }
 
 fn compute_route_parity(ir: &CodebaseIR, string_literals: &[String]) -> (f64, Vec<String>) {
@@ -867,5 +895,39 @@ mod tests {
         assert!(md.contains("| `cargo check` | PASS |"));
         assert!(md.contains("| `cargo test` | FAIL |"));
         assert!(md.contains("## Test Output"));
+    }
+
+    #[test]
+    fn test_verify_counts_remaining_stubs() {
+        let dir = create_temp_crate_dir("stubs_count");
+        let lib_rs = r#"
+pub fn pending_one() -> String {
+    // Original python body preserved for manual/LLM refinement:
+    // return "hello"
+    String::new()
+}
+
+pub fn pending_two() -> i64 {
+    todo!("port from source")
+}
+"#;
+        write_mini_crate(&dir, lib_rs, None);
+
+        let ir = sample_ir(
+            vec![],
+            vec![],
+            vec![make_fn("pending_one"), make_fn("pending_two")],
+        );
+        let plan = sample_plan();
+
+        let report = verify_generated_project(&ir, &plan, &dir).expect("runs");
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(report.cargo_check_passed);
+        assert!(report.cargo_test_passed);
+        assert_eq!(report.stubs_remaining, 2);
+
+        let md = render_verification_markdown(&report);
+        assert!(md.contains("| Stubs Remaining | 2 |"));
     }
 }

@@ -121,6 +121,7 @@ pub struct VerificationReport {
     pub cargo_test_passed: bool,
     pub route_parity_ratio: f64,
     pub symbol_parity_ratio: f64,
+    pub stubs_remaining: usize,
     pub missing_routes: Vec<String>,
     pub missing_symbols: Vec<String>,
     pub compiler_stdout: String,
@@ -230,6 +231,7 @@ impl ToJson for VerificationReport {
         map.insert("cargo_test_passed".into(), JsonValue::Bool(self.cargo_test_passed));
         map.insert("route_parity_ratio".into(), JsonValue::Num(self.route_parity_ratio));
         map.insert("symbol_parity_ratio".into(), JsonValue::Num(self.symbol_parity_ratio));
+        map.insert("stubs_remaining".into(), JsonValue::Num(self.stubs_remaining as f64));
         map.insert(
             "missing_routes".into(),
             JsonValue::Array(self.missing_routes.iter().map(|s| JsonValue::Str(s.clone())).collect()),

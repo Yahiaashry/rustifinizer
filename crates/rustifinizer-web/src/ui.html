@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rustifinizer — Analyze Any Codebase &amp; Turn It Into Rust (1-to-1)</title>
+  <title>Rustifinizer — Agentic Rust Migration Skill &amp; Scaffolding Dashboard</title>
   <style>
     :root {
       --bg-base: #0b0f19;
@@ -817,8 +817,8 @@
           </svg>
         </div>
         <div>
-          <h1>Rustifinizer <span class="brand-tag">1-to-1 Rust Port</span></h1>
-          <p>Analyze any codebase and turn it into Rust with the best architecture possible for the one-to-one functionalities of the project.</p>
+          <h1>Rustifinizer <span class="brand-tag">Agentic Rust Port</span></h1>
+          <p>Analyze any codebase, plan its idiomatic Rust architecture, scaffold a compiling 1-to-1 skeleton, and track remaining stubs for LLM porting.</p>
         </div>
       </div>
       <div id="healthPill" class="status-pill">
@@ -1385,6 +1385,15 @@
             </div>
             <span class="badge ${v.cargo_test_passed ? "badge-pass" : "badge-fail"}">
               ${v.cargo_test_passed ? "PASSED" : "FAILED"}
+            </span>
+          </div>
+          <div class="verify-badge-card">
+            <div>
+              <div class="stat-label">LLM Porting Queue</div>
+              <div style="font-weight:600">Stubs Remaining</div>
+            </div>
+            <span class="badge ${(Number(v.stubs_remaining) || 0) === 0 ? "badge-pass" : "badge-warn"}">
+              ${Number(v.stubs_remaining) || 0} LEFT
             </span>
           </div>
         </div>

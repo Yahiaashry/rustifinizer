@@ -43,6 +43,7 @@ enum Command {
         source_path: PathBuf,
         generated_rust_path: PathBuf,
         json: bool,
+        strict: bool,
     },
     Serve {
         port: u16,
@@ -259,6 +260,7 @@ fn parse_verify(args: &[String]) -> std::result::Result<Command, String> {
     let mut source_path: Option<PathBuf> = None;
     let mut generated_rust_path: Option<PathBuf> = None;
     let mut json = false;
+    let mut strict = false;
 
     for arg in args {
         match arg.as_str() {
@@ -268,6 +270,7 @@ fn parse_verify(args: &[String]) -> std::result::Result<Command, String> {
                 })
             }
             "--json" => json = true,
+            "--strict" => strict = true,
             flag if flag.starts_with('-') => {
                 return Err(format!("unknown flag '{}' for 'verify'", flag))
             }
@@ -293,6 +296,7 @@ fn parse_verify(args: &[String]) -> std::result::Result<Command, String> {
         source_path,
         generated_rust_path,
         json,
+        strict,
     })
 }
 
@@ -432,8 +436,8 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
 
             if verify {
                 let ver_report = verify_generated_project(&ir, &plan, &output_path)?;
-                print!("\n{}", format_verification_report(&ver_report));
-                return Ok(verification_passed(&ver_report));
+                print!("\n{}", format_verification_report(&ver_report, false));
+                return Ok(verification_passed(&ver_report, false));
             }
 
             Ok(true)
@@ -442,6 +446,7 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
             source_path,
             generated_rust_path,
             json,
+            strict,
         } => {
             ensure_exists(&source_path)?;
             ensure_exists(&generated_rust_path)?;
@@ -451,9 +456,9 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
             if json {
                 println!("{}", report.to_json().to_pretty_string());
             } else {
-                print!("{}", format_verification_report(&report));
+                print!("{}", format_verification_report(&report, strict));
             }
-            Ok(verification_passed(&report))
+            Ok(verification_passed(&report, strict))
         }
         Command::Serve { port } => {
             println!("Starting Rustifinizer Web Dashboard on http://127.0.0.1:{}", port);
@@ -473,11 +478,16 @@ fn ensure_exists(path: &Path) -> rustifinizer_core::Result<()> {
     Ok(())
 }
 
-fn verification_passed(report: &VerificationReport) -> bool {
-    report.cargo_check_passed
+fn verification_passed(report: &VerificationReport, strict: bool) -> bool {
+    let base = report.cargo_check_passed
         && report.cargo_test_passed
         && report.missing_routes.is_empty()
-        && report.missing_symbols.is_empty()
+        && report.missing_symbols.is_empty();
+    if strict {
+        base && report.stubs_remaining == 0
+    } else {
+        base
+    }
 }
 
 fn format_analyze_summary(ir: &CodebaseIR) -> String {
@@ -591,9 +601,9 @@ fn format_generation_summary(
     out
 }
 
-fn format_verification_report(report: &VerificationReport) -> String {
+fn format_verification_report(report: &VerificationReport, strict: bool) -> String {
     let mut out = String::new();
-    let overall = if verification_passed(report) {
+    let overall = if verification_passed(report, strict) {
         "PASS"
     } else {
         "FAIL"
@@ -626,6 +636,14 @@ fn format_verification_report(report: &VerificationReport) -> String {
         "Symbol Parity: {:.1}%\n",
         report.symbol_parity_ratio * 100.0
     ));
+    if report.stubs_remaining > 0 {
+        out.push_str(&format!(
+            "Stubs Left:    {} (implement via LLM agent skill, then re-run with --strict)\n",
+            report.stubs_remaining
+        ));
+    } else {
+        out.push_str("Stubs Left:    0\n");
+    }
 
     if !report.missing_routes.is_empty() {
         out.push_str("\nMissing Routes:\n");
@@ -691,25 +709,25 @@ OPTIONS:
         Some("convert") => "\
 rustifinizer convert <source_path> -o <output_path> [options]
 
-Run the full 1-to-1 conversion pipeline: analyze -> plan -> generate Rust project.
+Run the deterministic scaffolding pipeline: analyze -> plan -> generate compiling Rust skeleton
+with 1-to-1 route/symbol traceability and preserved source comments for LLM porting.
 
 OPTIONS:
   -o, --output <dir>         Target directory for the generated Rust project (required)
   --runtime <mode>           Target runtime: 'idiomatic' (default) or 'standalone'
-  --verify                   Run cargo check, cargo test, and 1-to-1 parity verification
+  --verify                   Run cargo check, cargo test, and structural parity verification
   --no-assets                Skip copying static assets and templates
-  --no-tests                 Skip generating parity integration tests
-  --llm-endpoint <url>       Optional OpenAI-compatible LLM endpoint for semantic translation
-  --llm-model <model>        Optional model name for LLM-assisted translation
+  --no-tests                 Skip generating parity smoke tests
   -h, --help                 Show this help message"
             .to_string(),
         Some("verify") => "\
-rustifinizer verify <source_path> <generated_rust_path> [--json]
+rustifinizer verify <source_path> <generated_rust_path> [--strict] [--json]
 
-Verify an existing generated Rust project against its source codebase (cargo check, cargo test,
-and 1-to-1 route/symbol parity). Exits non-zero if verification fails.
+Verify a Rust port against its source codebase (cargo check, cargo test, route/symbol parity,
+and remaining unimplemented stubs). Exits non-zero if verification fails.
 
 OPTIONS:
+  --strict     Also fail if any unimplemented scaffold stubs or todo!() markers remain
   --json       Output VerificationReport as formatted JSON
   -h, --help   Show this help message"
             .to_string(),
@@ -725,7 +743,8 @@ OPTIONS:
         _ => format!(
             "\
 rustifinizer {VERSION}
-Analyze any codebase and turn it into Rust with the best architecture possible for the one-to-one functionalities of the project.
+Agentic Rust migration skill & deterministic scaffolding/verification toolkit: analyze a codebase,
+design its Rust architecture, generate a compiling 1-to-1 scaffold, and verify LLM-ported logic.
 
 USAGE:
   rustifinizer <command> [options]
@@ -734,11 +753,11 @@ COMMANDS:
   analyze <path> [--json]
       Inspect a codebase and print an analysis summary or JSON IR.
   plan <path> [--out <file.md>] [--json]
-      Generate an idiomatic Rust architecture plan (ARCHITECTURE.md or JSON).
+      Generate an idiomatic Rust architecture blueprint (ARCHITECTURE.md or JSON).
   convert <source_path> -o <output_path> [options]
-      Convert a codebase 1-to-1 into a Rust project (supports --runtime, --verify).
-  verify <source_path> <generated_rust_path> [--json]
-      Run cargo check, cargo test, and 1-to-1 parity checks on a generated Rust project.
+      Generate a compiling Rust scaffold with 1-to-1 route/symbol traceability for LLM porting.
+  verify <source_path> <generated_rust_path> [--strict] [--json]
+      Run cargo check, cargo test, route/symbol parity, and remaining stub checks.
   serve [--port 3737]
       Launch the interactive Rustifinizer web dashboard.
 
@@ -880,6 +899,16 @@ mod tests {
                 source_path: PathBuf::from("./src"),
                 generated_rust_path: PathBuf::from("./out"),
                 json: false,
+                strict: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&["verify", "./src", "./out", "--strict", "--json"])).unwrap(),
+            Command::Verify {
+                source_path: PathBuf::from("./src"),
+                generated_rust_path: PathBuf::from("./out"),
+                json: true,
+                strict: true,
             }
         );
 
@@ -933,6 +962,7 @@ mod tests {
             cargo_test_passed: true,
             route_parity_ratio: 1.0,
             symbol_parity_ratio: 1.0,
+            stubs_remaining: 0,
             missing_routes: vec![],
             missing_symbols: vec![],
             compiler_stdout: String::new(),
@@ -940,16 +970,25 @@ mod tests {
             test_stdout: String::new(),
             test_stderr: String::new(),
         };
-        assert!(verification_passed(&pass_report));
-        assert!(format_verification_report(&pass_report).contains("Overall:       PASS"));
+        assert!(verification_passed(&pass_report, false));
+        assert!(verification_passed(&pass_report, true));
+        assert!(format_verification_report(&pass_report, true).contains("Overall:       PASS"));
+
+        let stubbed_report = VerificationReport {
+            stubs_remaining: 3,
+            ..pass_report.clone()
+        };
+        assert!(verification_passed(&stubbed_report, false));
+        assert!(!verification_passed(&stubbed_report, true));
+        assert!(format_verification_report(&stubbed_report, true).contains("Stubs Left:    3"));
 
         let fail_report = VerificationReport {
             missing_routes: vec!["POST /api/tasks".into()],
             route_parity_ratio: 0.5,
             ..pass_report
         };
-        assert!(!verification_passed(&fail_report));
-        let rendered_fail = format_verification_report(&fail_report);
+        assert!(!verification_passed(&fail_report, false));
+        let rendered_fail = format_verification_report(&fail_report, false);
         assert!(rendered_fail.contains("Overall:       FAIL"));
         assert!(rendered_fail.contains("POST /api/tasks"));
     }
