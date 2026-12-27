@@ -1,0 +1,11 @@
+[package]
+name = "rustifinizer-web"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustifinizer-core = { path = "../rustifinizer-core" }
+rustifinizer-analyzer = { path = "../rustifinizer-analyzer" }
+rustifinizer-architect = { path = "../rustifinizer-architect" }
+rustifinizer-codegen = { path = "../rustifinizer-codegen" }
+rustifinizer-verifier = { path = "../rustifinizer-verifier" }

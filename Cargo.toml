@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rustifinizer-core",
+    "crates/rustifinizer-analyzer",
+    "crates/rustifinizer-architect",
+    "crates/rustifinizer-codegen",
+    "crates/rustifinizer-verifier",
+    "crates/rustifinizer-web",
+    "crates/rustifinizer-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Analyze any codebase and convert it 1-to-1 into an idiomatic Rust architecture"

@@ -1,0 +1,7 @@
+[package]
+name = "rustifinizer-analyzer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustifinizer-core = { path = "../rustifinizer-core" }
