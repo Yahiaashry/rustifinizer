@@ -162,6 +162,12 @@ cargo run -p rustifinizer-cli -- convert ./examples/js-express-api -o ./target/d
 
 ---
 
+## Agent Skill
+
+Rustifinizer ships with an Agent Skill at [`.agents/skills/rustifinizer/SKILL.md`](.agents/skills/rustifinizer/SKILL.md) so AI coding agents (Antigravity, Codex, etc.) automatically discover the full `analyze -> plan -> convert -> verify` workflow when working in this repository or installing the skill from GitHub.
+
+---
+
 ## Testing
 
 Run the workspace test suite:
@@ -172,4 +178,4 @@ cargo test
 
 ## License
 
-MIT
+MIT — see [LICENSE.md](LICENSE.md). Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
