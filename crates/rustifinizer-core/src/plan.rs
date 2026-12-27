@@ -84,8 +84,6 @@ pub struct CodegenConfig {
     pub copy_static_assets: bool,
     pub generate_tests: bool,
     pub generate_migration_map: bool,
-    pub llm_endpoint: Option<String>,
-    pub llm_model: Option<String>,
 }
 
 impl Default for CodegenConfig {
@@ -95,8 +93,6 @@ impl Default for CodegenConfig {
             copy_static_assets: true,
             generate_tests: true,
             generate_migration_map: true,
-            llm_endpoint: None,
-            llm_model: None,
         }
     }
 }

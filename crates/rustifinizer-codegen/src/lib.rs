@@ -1,9 +1,7 @@
-pub mod llm;
 pub mod translate;
 pub mod types;
 pub mod web_gen;
 
-use crate::llm::{select_backend, RefinementRequest};
 use crate::translate::{escape_str_literal, translate_module, TranslatedModule};
 use crate::types::{default_value_for_type, TypeContext};
 use crate::web_gen::{
@@ -81,33 +79,11 @@ pub fn generate_rust_project(
         resolved_modules.push((module, mod_name));
     }
 
-    // Optional LLM refinement backend (no-op by default)
-    let refinement_backend =
-        select_backend(config.llm_endpoint.as_deref(), config.llm_model.as_deref());
-
     // 2. Translate & write every source module into `src/<mod_name>.rs`
     let mut translated_modules: Vec<(String, &ModuleIR, TranslatedModule)> = Vec::new();
     for (module, mod_name) in &resolved_modules {
         let ctx = TypeContext::new(mod_name.clone(), struct_modules.clone());
-        let mut translated = translate_module(module, &ctx);
-
-        if config.llm_endpoint.is_some() {
-            let req = RefinementRequest {
-                source_language: module.language.clone(),
-                symbol_name: mod_name.clone(),
-                source_code: module.raw_source.clone(),
-                draft_rust_code: translated.rust_source.clone(),
-                expected_signature: format!("module {}", mod_name),
-                context_notes: vec![format!("source={}", module.relative_path)],
-            };
-            match refinement_backend.refine(&req) {
-                Ok(resp) if resp.modified => {
-                    translated.rust_source = resp.refined_rust_code;
-                }
-                Ok(_) => {}
-                Err(err) => warnings.push(format!("Refinement skipped for {}: {}", mod_name, err)),
-            }
-        }
+        let translated = translate_module(module, &ctx);
 
         let rel_file = format!("src/{}.rs", mod_name);
         fs::write(output_dir.join(&rel_file), &translated.rust_source)?;
@@ -746,8 +722,6 @@ mod tests {
             copy_static_assets: true,
             generate_tests: true,
             generate_migration_map: true,
-            llm_endpoint: None,
-            llm_model: None,
         };
 
         let report = generate_rust_project(&ir, &plan, &out_dir, &config).unwrap();
@@ -925,8 +899,6 @@ mod tests {
             copy_static_assets: false,
             generate_tests: true,
             generate_migration_map: true,
-            llm_endpoint: None,
-            llm_model: None,
         };
 
         let report = generate_rust_project(&ir, &plan, &out_dir, &config).unwrap();

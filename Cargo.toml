@@ -6,7 +6,6 @@ members = [
     "crates/rustifinizer-architect",
     "crates/rustifinizer-codegen",
     "crates/rustifinizer-verifier",
-    "crates/rustifinizer-web",
     "crates/rustifinizer-cli",
 ]
 

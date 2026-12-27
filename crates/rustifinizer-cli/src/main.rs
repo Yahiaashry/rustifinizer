@@ -6,7 +6,6 @@ use rustifinizer_core::{
     VerificationReport,
 };
 use rustifinizer_verifier::verify_generated_project;
-use rustifinizer_web::serve_dashboard;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,17 +35,12 @@ enum Command {
         verify: bool,
         copy_assets: bool,
         generate_tests: bool,
-        llm_endpoint: Option<String>,
-        llm_model: Option<String>,
     },
     Verify {
         source_path: PathBuf,
         generated_rust_path: PathBuf,
         json: bool,
         strict: bool,
-    },
-    Serve {
-        port: u16,
     },
 }
 
@@ -89,7 +83,6 @@ fn parse_args(args: &[String]) -> std::result::Result<Command, String> {
         "plan" => parse_plan(&args[1..]),
         "convert" => parse_convert(&args[1..]),
         "verify" => parse_verify(&args[1..]),
-        "serve" => parse_serve(&args[1..]),
         other => Err(format!("unknown subcommand '{}'", other)),
     }
 }
@@ -171,8 +164,6 @@ fn parse_convert(args: &[String]) -> std::result::Result<Command, String> {
     let mut verify = false;
     let mut copy_assets = true;
     let mut generate_tests = true;
-    let mut llm_endpoint: Option<String> = None;
-    let mut llm_model: Option<String> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -204,28 +195,6 @@ fn parse_convert(args: &[String]) -> std::result::Result<Command, String> {
             "--verify" => verify = true,
             "--no-assets" => copy_assets = false,
             "--no-tests" => generate_tests = false,
-            "--llm-endpoint" => {
-                let val = next_value(args, &mut i, "--llm-endpoint")?;
-                llm_endpoint = Some(val);
-            }
-            flag if flag.starts_with("--llm-endpoint=") => {
-                let val = &flag["--llm-endpoint=".len()..];
-                if val.is_empty() {
-                    return Err("flag '--llm-endpoint' requires a URL".into());
-                }
-                llm_endpoint = Some(val.to_string());
-            }
-            "--llm-model" => {
-                let val = next_value(args, &mut i, "--llm-model")?;
-                llm_model = Some(val);
-            }
-            flag if flag.starts_with("--llm-model=") => {
-                let val = &flag["--llm-model=".len()..];
-                if val.is_empty() {
-                    return Err("flag '--llm-model' requires a model name".into());
-                }
-                llm_model = Some(val.to_string());
-            }
             flag if flag.starts_with('-') => {
                 return Err(format!("unknown flag '{}' for 'convert'", flag))
             }
@@ -251,8 +220,6 @@ fn parse_convert(args: &[String]) -> std::result::Result<Command, String> {
         verify,
         copy_assets,
         generate_tests,
-        llm_endpoint,
-        llm_model,
     })
 }
 
@@ -300,35 +267,6 @@ fn parse_verify(args: &[String]) -> std::result::Result<Command, String> {
     })
 }
 
-fn parse_serve(args: &[String]) -> std::result::Result<Command, String> {
-    let mut port: u16 = 3737;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "-h" | "--help" => {
-                return Ok(Command::Help {
-                    topic: Some("serve".into()),
-                })
-            }
-            "--port" | "-p" => {
-                let val = next_value(args, &mut i, "--port")?;
-                port = parse_port(&val)?;
-            }
-            flag if flag.starts_with("--port=") => {
-                let val = &flag["--port=".len()..];
-                port = parse_port(val)?;
-            }
-            other => {
-                return Err(format!("unexpected argument '{}' for 'serve'", other));
-            }
-        }
-        i += 1;
-    }
-
-    Ok(Command::Serve { port })
-}
-
 fn next_value(
     args: &[String],
     index: &mut usize,
@@ -350,13 +288,6 @@ fn parse_runtime(val: &str) -> std::result::Result<TargetRuntime, String> {
             val
         )),
     }
-}
-
-fn parse_port(val: &str) -> std::result::Result<u16, String> {
-    val.parse::<u16>()
-        .ok()
-        .filter(|&p| p > 0)
-        .ok_or_else(|| format!("invalid port '{}': expected integer in 1..=65535", val))
 }
 
 fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
@@ -413,8 +344,6 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
             verify,
             copy_assets,
             generate_tests,
-            llm_endpoint,
-            llm_model,
         } => {
             ensure_exists(&source_path)?;
             let ir = analyze_codebase(&source_path)?;
@@ -424,8 +353,6 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
                 copy_static_assets: copy_assets,
                 generate_tests,
                 generate_migration_map: true,
-                llm_endpoint,
-                llm_model,
             };
 
             let gen_report = generate_rust_project(&ir, &plan, &output_path, &config)?;
@@ -459,11 +386,6 @@ fn run_command(cmd: Command) -> rustifinizer_core::Result<bool> {
                 print!("{}", format_verification_report(&report, strict));
             }
             Ok(verification_passed(&report, strict))
-        }
-        Command::Serve { port } => {
-            println!("Starting Rustifinizer Web Dashboard on http://127.0.0.1:{}", port);
-            serve_dashboard(port)?;
-            Ok(true)
         }
     }
 }
@@ -731,20 +653,11 @@ OPTIONS:
   --json       Output VerificationReport as formatted JSON
   -h, --help   Show this help message"
             .to_string(),
-        Some("serve") => "\
-rustifinizer serve [--port <port>]
-
-Start the interactive Rustifinizer Web Dashboard.
-
-OPTIONS:
-  --port, -p <port>   Port to bind on 127.0.0.1 (default: 3737)
-  -h, --help          Show this help message"
-            .to_string(),
         _ => format!(
             "\
 rustifinizer {VERSION}
-Agentic Rust migration skill & deterministic scaffolding/verification toolkit: analyze a codebase,
-design its Rust architecture, generate a compiling 1-to-1 scaffold, and verify LLM-ported logic.
+Agentic Rust migration skill & deterministic scaffolding/verification CLI: analyze a codebase,
+build its Rust architecture map, scaffold a compiling 1-to-1 skeleton, and verify LLM-ported logic.
 
 USAGE:
   rustifinizer <command> [options]
@@ -753,13 +666,11 @@ COMMANDS:
   analyze <path> [--json]
       Inspect a codebase and print an analysis summary or JSON IR.
   plan <path> [--out <file.md>] [--json]
-      Generate an idiomatic Rust architecture blueprint (ARCHITECTURE.md or JSON).
+      Generate an idiomatic Rust architecture map (ARCHITECTURE.md or JSON).
   convert <source_path> -o <output_path> [options]
       Generate a compiling Rust scaffold with 1-to-1 route/symbol traceability for LLM porting.
   verify <source_path> <generated_rust_path> [--strict] [--json]
       Run cargo check, cargo test, route/symbol parity, and remaining stub checks.
-  serve [--port 3737]
-      Launch the interactive Rustifinizer web dashboard.
 
 GLOBAL OPTIONS:
   -h, --help      Print help information (or 'rustifinizer <command> --help')
@@ -840,10 +751,6 @@ mod tests {
             "--verify",
             "--no-assets",
             "--no-tests",
-            "--llm-endpoint",
-            "http://localhost:11434/v1",
-            "--llm-model",
-            "qwen2.5-coder",
         ]))
         .unwrap();
 
@@ -856,8 +763,6 @@ mod tests {
                 verify: true,
                 copy_assets: false,
                 generate_tests: false,
-                llm_endpoint: Some("http://localhost:11434/v1".into()),
-                llm_model: Some("qwen2.5-coder".into()),
             }
         );
     }
@@ -874,8 +779,6 @@ mod tests {
                 verify: false,
                 copy_assets: true,
                 generate_tests: true,
-                llm_endpoint: None,
-                llm_model: None,
             }
         );
 
@@ -892,7 +795,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_verify_and_serve() {
+    fn parses_verify() {
         assert_eq!(
             parse_args(&vec_s(&["verify", "./src", "./out"])).unwrap(),
             Command::Verify {
@@ -911,17 +814,6 @@ mod tests {
                 strict: true,
             }
         );
-
-        assert_eq!(
-            parse_args(&vec_s(&["serve"])).unwrap(),
-            Command::Serve { port: 3737 }
-        );
-        assert_eq!(
-            parse_args(&vec_s(&["serve", "--port", "8080"])).unwrap(),
-            Command::Serve { port: 8080 }
-        );
-        assert!(parse_args(&vec_s(&["serve", "--port", "0"])).is_err());
-        assert!(parse_args(&vec_s(&["serve", "--port", "abc"])).is_err());
     }
 
     #[test]

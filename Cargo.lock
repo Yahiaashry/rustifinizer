@@ -25,7 +25,6 @@ dependencies = [
  "rustifinizer-codegen",
  "rustifinizer-core",
  "rustifinizer-verifier",
- "rustifinizer-web",
 ]
 
 [[package]]
@@ -44,15 +43,4 @@ name = "rustifinizer-verifier"
 version = "0.1.0"
 dependencies = [
  "rustifinizer-core",
-]
-
-[[package]]
-name = "rustifinizer-web"
-version = "0.1.0"
-dependencies = [
- "rustifinizer-analyzer",
- "rustifinizer-architect",
- "rustifinizer-codegen",
- "rustifinizer-core",
- "rustifinizer-verifier",
 ]

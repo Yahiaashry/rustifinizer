@@ -13,4 +13,3 @@ rustifinizer-analyzer = { path = "../rustifinizer-analyzer" }
 rustifinizer-architect = { path = "../rustifinizer-architect" }
 rustifinizer-codegen = { path = "../rustifinizer-codegen" }
 rustifinizer-verifier = { path = "../rustifinizer-verifier" }
-rustifinizer-web = { path = "../rustifinizer-web" }
