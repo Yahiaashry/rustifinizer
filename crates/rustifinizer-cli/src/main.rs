@@ -725,7 +725,7 @@ OPTIONS:
         _ => format!(
             "\
 rustifinizer {VERSION}
-Analyze any codebase and convert it 1-to-1 into an idiomatic Rust architecture.
+Analyze any codebase and turn it into Rust with the best architecture possible for the one-to-one functionalities of the project.
 
 USAGE:
   rustifinizer <command> [options]

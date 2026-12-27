@@ -14,4 +14,4 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Analyze any codebase and convert it 1-to-1 into an idiomatic Rust architecture"
+description = "Analyze any codebase and turn it into Rust with the best architecture possible for the one-to-one functionalities of the project."

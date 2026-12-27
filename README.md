@@ -1,8 +1,8 @@
 # Rustifinizer
 
-**Rustifinizer** analyzes existing codebases (Python, C/C++, JavaScript/TypeScript, Go, HTML/CSS, and fullstack web apps) and converts them **1-to-1 into an idiomatic, verified Rust architecture**.
+**Analyze any codebase and turn it into Rust with the best architecture possible for the one-to-one functionalities of the project.**
 
-It extracts a language-agnostic Intermediate Representation (IR), designs an idiomatic Rust workspace and crate blueprint (`ARCHITECTURE.md`), generates a complete Rust project with full traceability (`MIGRATION_MAP.md`), preserves static assets/templates, and verifies the generated project with `cargo check`, `cargo test`, and route/symbol parity checks — all via a zero-dependency CLI and an interactive Web Dashboard.
+Rustifinizer inspects existing projects (Python, C/C++, JavaScript/TypeScript, Go, HTML/CSS, and fullstack websites), extracts a language-agnostic Intermediate Representation (IR), designs the optimal idiomatic Rust workspace and crate blueprint (`ARCHITECTURE.md`), generates a complete 1-to-1 Rust project with full traceability (`MIGRATION_MAP.md`), preserves website routes and static assets, and verifies the generated project with `cargo check`, `cargo test`, and route/symbol parity checks — all via a zero-dependency CLI and an interactive Web Dashboard.
 
 ---
 

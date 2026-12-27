@@ -1,18 +1,20 @@
 ---
 name: rustifinizer
 description: >-
-  Analyze any source codebase (Python, C/C++, JavaScript/TypeScript, Go, and
-  fullstack web apps), design the optimal idiomatic Rust architecture, convert
-  the project 1-to-1 into compiling Rust while preserving website routes and
-  static assets, and verify compilation, tests, and route/symbol parity. Use
-  when porting or rewriting a codebase in Rust, planning a Rust migration
-  architecture, or running the rustifinizer CLI or Web Dashboard.
+  Analyze any codebase and turn it into Rust with the best architecture possible
+  for the one-to-one functionalities of the project. Supports Python, C/C++,
+  JavaScript/TypeScript, Go, and fullstack websites, preserving routes and
+  static assets while verifying compilation, tests, and route/symbol parity via
+  the rustifinizer CLI or Web Dashboard.
 ---
 
 # Rustifinizer
 
-Use this skill to analyze an existing codebase, design an idiomatic Rust
-architecture, perform a 1-to-1 functional conversion to Rust (preserving web
+**Core goal:** Analyze any codebase and turn it into Rust with the best
+architecture possible for the one-to-one functionalities of the project.
+
+Use this skill to inspect a source repository, design the optimal idiomatic
+Rust architecture, generate a compiling 1-to-1 Rust equivalent (preserving web
 routes, APIs, and static website assets), and verify parity automatically.
 
 ---
