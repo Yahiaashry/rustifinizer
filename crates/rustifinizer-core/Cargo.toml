@@ -1,6 +1,0 @@
-[package]
-name = "rustifinizer-core"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]

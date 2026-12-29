@@ -1,159 +1,74 @@
 # Rustifinizer
 
-**An Agentic LLM Skill for porting any codebase into idiomatic Rust—backed by a lean, zero-dependency architecture & verification CLI.**
+**An end-to-end Agent Skill for architecting and porting any codebase into idiomatic, production-quality Rust with verified behavioral parity.**
 
-Rustifinizer gives AI coding agents (Antigravity, Claude Code, Codex, Cursor, etc.) a complete, repeatable workflow to take an existing project in **Python, C/C++, JavaScript/TypeScript, Go, or a fullstack web stack**, inspect every module, route, struct, function, dependency, and static asset, build a full **Rust architecture map**, and **port that entire architecture and every function in the codebase into real, idiomatic Rust** with verified behavioral parity.
+Rustifinizer gives AI coding agents (Antigravity, Claude Code, Codex, Cursor, etc.) a disciplined, repeatable workflow to take an existing repository in **any language**—Python, JavaScript/TypeScript, Go, C/C++, Java, Ruby, PHP, C#, or fullstack web apps—audit every route, function, and edge case, design a clean Rust architecture blueprint, port it incrementally, and verify the finished port with real parity tests and zero leftover stubs.
+
+---
+
+## Install
+
+```bash
+npx skills add Yahiaashry/rustifinizer --skill rustifinizer
+```
+
+Then ask your coding agent something like:
+
+> "Use the rustifinizer skill to port this repository to idiomatic Rust and verify it with zero stubs left."
 
 ---
 
 ## Why Rustifinizer Exists
 
-Trying to deterministically transpile dynamic languages (like Python or JavaScript) into idiomatic Rust with regex or static rules always fails on real code—you end up with broken types or empty stubs. On the other hand, asking an LLM to *"rewrite this repo in Rust"* without structure leads to missed routes, forgotten helper functions, inconsistent module layouts, and unverified behavior.
+Asking an AI coding agent to *"rewrite this repo in Rust"* without structure usually starts strong and then goes sideways:
+- Helper functions, edge cases, or HTTP routes get silently dropped.
+- `todo!()` or `unimplemented!()` stubs get left behind.
+- Source folder trees and dynamic-language patterns get blindly transliterated into `HashMap<String, serde_json::Value>`, `.clone()` everywhere, and `.unwrap()` chains instead of idiomatic Rust architecture.
+- Tests only check that code compiles instead of verifying real behavior.
 
-**Rustifinizer combines the best of both worlds:**
-
-1. **Deterministic Analysis & Architecture Map (`rustifinizer` CLI):** Walks the source repository, extracts a language-agnostic Intermediate Representation (modules, classes/structs, functions, HTTP routes, dependencies, static assets), designs an idiomatic Rust workspace & crate blueprint (`ARCHITECTURE.md`), and scaffolds a compiling 1-to-1 Rust project with full traceability (`MIGRATION_MAP.md`) and original source code preserved as comments inside stubbed functions.
-2. **Agentic Semantic Porting ([`SKILL.md`](.agents/skills/rustifinizer/SKILL.md)):** Guides the LLM agent to read the architecture map and original source files, port **every function, method, struct, and HTTP handler** into real idiomatic Rust (proper types, ownership, `Result` error handling, shared state, exact HTTP status codes and payloads), and replace starter smoke tests with real behavioral parity tests.
-3. **Strict Zero-Stub Verification (`rustifinizer verify --strict`):** Runs `cargo check`, `cargo test`, 1-to-1 route parity, 1-to-1 symbol parity, and counts any remaining unimplemented stubs (`Stubs Left`)—only passing when **0 stubs remain** and every check is green.
+Rustifinizer enforces a clear 5-phase workflow and ships curated architecture, crate-mapping, and idiom references plus a zero-dependency verification script right inside the skill.
 
 ---
 
-## How the Pipeline Works
+## How It Works
+
+1. **Source Audit & Behavioral Inventory (`MIGRATION_CHECKLIST.md`)** — Reads the source repo and inventories every entry point, CLI flag, HTTP route, status code, JSON schema, config/env var, domain rule, static asset, and existing test.
+2. **Idiomatic Rust Architecture Blueprint (`ARCHITECTURE.md`)** — Designs crate boundaries, inward-pointing layering (pure domain core vs I/O adapters), concurrency/state ownership, and error boundaries using [`references/architecture-blueprint.md`](.agents/skills/rustifinizer/references/architecture-blueprint.md) and [`references/crate-mappings.md`](.agents/skills/rustifinizer/references/crate-mappings.md).
+3. **Scaffold & Core Domain First** — Creates a lean `Cargo.toml` with minimal feature flags, copies static assets/templates, implements core structs/enums/errors, and gets `cargo check` green immediately.
+4. **Incremental Vertical-Slice Porting** — Ports module-by-module using real Rust idioms from [`references/rust-idioms.md`](.agents/skills/rustifinizer/references/rust-idioms.md), preserving exact external contracts and checking off `MIGRATION_CHECKLIST.md` as each slice passes tests.
+5. **Behavioral Parity Tests & Strict Verification Gate** — Writes real unit and integration tests for happy paths, edge cases, and error responses, then runs [`scripts/verify_port.py`](.agents/skills/rustifinizer/scripts/verify_port.py) to verify:
+   - `cargo check --all-targets`: **PASS**
+   - `cargo clippy --all-targets -- -D warnings`: **PASS**
+   - `cargo test`: **PASS**
+   - Remaining stubs (`todo!()`, `unimplemented!()`, `TODO`/`FIXME` markers) in `src/`: **0**
+   - Advisory report on crate-level `#![allow(...)]` suppressions and non-test `.unwrap()` calls.
+
+---
+
+## Repository Structure
 
 ```text
-Source Codebase (Python / C++ / JS / TS / Go / Fullstack Web)
-      │
-      ▼
-1. rustifinizer analyze  ──► Extracts CodebaseIR (modules, structs, functions,
-      │                      HTTP routes, dependencies, static assets)
-      ▼
-2. rustifinizer plan     ──► Builds the Rust Architecture Map (ARCHITECTURE.md:
-      │                      workspace layout, crate mappings, module graph)
-      ▼
-3. rustifinizer convert  ──► Scaffolds a compiling 1-to-1 Rust skeleton, copies
-      │                      static assets, and emits MIGRATION_MAP.md + stubs
-      ▼
-4. LLM Agent (SKILL.md)  ──► Ports every stubbed function, struct, and route into
-      │                      real idiomatic Rust + writes behavioral parity tests
-      ▼
-5. rustifinizer verify   ──► Runs `cargo check`, `cargo test`, route/symbol parity,
-   --strict                  and enforces 0 remaining stubs
+.agents/skills/rustifinizer/
+├── SKILL.md                          # 5-phase porting workflow & completion criteria
+├── references/
+│   ├── architecture-blueprint.md     # Crate layout, layering, concurrency, error boundaries & template
+│   ├── crate-mappings.md             # Language/framework -> idiomatic Rust crate mappings
+│   └── rust-idioms.md                # Before/after patterns for idiomatic Rust migrations
+└── scripts/
+    └── verify_port.py                # Zero-dependency verification gate (Python 3 stdlib)
 ```
 
 ---
 
-## Using the Agent Skill
+## Verification Script
 
-The skill lives at [`.agents/skills/rustifinizer/SKILL.md`](.agents/skills/rustifinizer/SKILL.md) and is automatically discovered by skill-compatible AI coding agents.
-
-When you ask your agent to port a project with Rustifinizer, it follows this 5-step loop:
-1. **Analyze** the source repo (`rustifinizer analyze`) and inspect the real source files.
-2. **Map the architecture** (`rustifinizer plan --out ARCHITECTURE.md`) with idiomatic Rust crate mappings (`axum`, `tokio`, `serde`, `reqwest`, `clap`, `sqlx`, `thiserror`, `tracing`).
-3. **Scaffold** the compiling 1-to-1 Rust project (`rustifinizer convert`) with static assets preserved and `MIGRATION_MAP.md` generated.
-4. **Port every function & route**—eliminating every preserved stub comment, refining types/ownership/error handling, and wiring real state and HTTP semantics.
-5. **Verify** with real behavioral parity tests, `cargo clippy --all-targets`, and `rustifinizer verify <source> <output> --strict` until **0 stubs remain**.
-
-> **No binary built yet?** [`SKILL.md`](.agents/skills/rustifinizer/SKILL.md) includes a binary-free fallback so any LLM agent can still follow the exact same architecture-mapping, porting, and verification playbook directly.
-
----
-
-## Workspace Architecture
-
-The companion CLI is a lean 6-crate Rust workspace with **zero third-party dependencies**:
-
-| Crate | Responsibility |
-| --- | --- |
-| `rustifinizer-core` | Shared IR types (`CodebaseIR`, `ModuleIR`, `RouteIR`), `ArchitecturePlan`, `CodegenConfig`, `VerificationReport`, identifier normalization, and zero-dependency JSON engine. |
-| `rustifinizer-analyzer` | Multi-language source walker & extractor for Python (Flask/FastAPI), C/C++ (CMake), JS/TS (Express/Node), Go, and web templates/assets. |
-| `rustifinizer-architect` | Maps source ecosystems & dependencies to idiomatic Rust crates and renders `ARCHITECTURE.md`. |
-| `rustifinizer-codegen` | Generates compiling 1-to-1 Rust scaffolds in **Idiomatic** (`axum`/`tokio`/`serde`) or **Standalone** (zero-dependency offline stdlib) mode with `MIGRATION_MAP.md` and preserved source comments. |
-| `rustifinizer-verifier` | Executes `cargo check` and `cargo test`, audits 1-to-1 route and symbol parity, and counts remaining unimplemented stubs (`VERIFICATION_REPORT.md`). |
-| `rustifinizer-cli` | The `rustifinizer` CLI exposing `analyze`, `plan`, `convert`, and `verify`. |
-
----
-
-## Building the CLI
+You can also run the bundled verification script directly on any Rust port:
 
 ```bash
-cargo build --release
-```
-
-Binary output: `target/release/rustifinizer` (or `target\release\rustifinizer.exe` on Windows). You can also invoke it directly via Cargo:
-
-```bash
-cargo run -p rustifinizer-cli -- --help
+python3 .agents/skills/rustifinizer/scripts/verify_port.py ./path/to/rust-port
 ```
 
 ---
-
-## CLI Reference
-
-### `analyze`
-Inspect a codebase and print a structured summary or full JSON IR.
-
-```bash
-rustifinizer analyze ./examples/python-webapp
-rustifinizer analyze ./examples/python-webapp --json
-```
-
-### `plan`
-Generate an idiomatic Rust architecture map (`ARCHITECTURE.md` or JSON).
-
-```bash
-rustifinizer plan ./examples/cpp-engine
-rustifinizer plan ./examples/cpp-engine --out ARCHITECTURE.md
-rustifinizer plan ./examples/cpp-engine --json
-```
-
-### `convert`
-Run `analyze -> plan -> generate` to emit a compiling 1-to-1 Rust scaffold with `MIGRATION_MAP.md`, copied static assets, and preserved source comments ready for LLM porting.
-
-```bash
-rustifinizer convert <source_path> -o <output_path> \
-  [--runtime idiomatic|standalone] \
-  [--verify] \
-  [--no-assets] \
-  [--no-tests]
-```
-
-- `--runtime idiomatic` *(default)* — targets `axum`, `tokio`, `serde`, `tower-http`, `thiserror`, and `tracing`.
-- `--runtime standalone` — zero-dependency Rust `std` scaffold that compiles and runs offline immediately.
-
-### `verify`
-Audit a Rust port against its original source codebase (`cargo check`, `cargo test`, route parity, symbol parity, and remaining stubs).
-
-```bash
-# Check compilation, tests, parity, and see how many stubs remain:
-rustifinizer verify ./examples/python-webapp ./out/python-webapp-rs
-
-# Final completion gate (fails if any stubs or todo!() markers remain):
-rustifinizer verify ./examples/python-webapp ./out/python-webapp-rs --strict
-rustifinizer verify ./examples/python-webapp ./out/python-webapp-rs --strict --json
-```
-
----
-
-## Examples
-
-Three sample projects are included under `examples/` to test the full architecture-map -> scaffold -> LLM porting -> strict verification workflow:
-
-1. **`examples/python-webapp/`** — Python Flask fullstack task tracker (`app.py`, `models.py`, `utils.py`, `templates/`, `static/`) with `GET /`, `GET /api/health`, `GET /api/tasks`, and `POST /api/tasks`.
-2. **`examples/cpp-engine/`** — C++17 3D vector math engine (`CMakeLists.txt`, `include/vector_math.hpp`, `src/vector_math.cpp`, `src/main.cpp`).
-3. **`examples/js-express-api/`** — Node.js Express product & quote API (`package.json`, `server.js`, `services/pricing.js`, `public/index.html`).
-
-```bash
-cargo run -p rustifinizer-cli -- convert ./examples/python-webapp -o ./target/demo_py --runtime standalone --verify
-```
-
-Then have your AI coding agent apply the `rustifinizer` skill to port all remaining stubs and pass `rustifinizer verify ./examples/python-webapp ./target/demo_py --strict`.
-
----
-
-## Testing
-
-```bash
-cargo test
-```
 
 ## License
 

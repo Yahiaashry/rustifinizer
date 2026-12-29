@@ -1,150 +1,107 @@
 ---
 name: rustifinizer
 description: >-
-  Agentic Rust migration skill for analyzing any codebase (Python, C/C++,
-  JavaScript/TypeScript, Go, or fullstack web apps), designing an idiomatic Rust
-  architecture, scaffolding a compiling 1-to-1 project skeleton with the
-  rustifinizer CLI, porting all business logic and routes into real idiomatic
-  Rust, and verifying behavioral parity with zero remaining stubs.
+  End-to-end agentic Rust migration skill for porting any codebase (Python,
+  JavaScript/TypeScript, Go, C/C++, Java, Ruby, PHP, C#, or fullstack web apps)
+  into idiomatic, production-quality Rust. Guides source auditing, architecture
+  design, crate selection, incremental vertical-slice porting, behavioral parity
+  testing, and strict zero-stub verification.
 ---
 
 # Rustifinizer
 
-**Core goal:** Port an existing codebase into **idiomatic, production-quality
-Rust** with 1-to-1 functional parity—combining the deterministic `rustifinizer`
-CLI (analysis, architecture planning, scaffolding, asset copying, and parity
-tracking) with LLM-driven semantic porting and behavioral verification.
+Port an existing codebase from **any language** into **idiomatic, production-quality Rust** with verified behavioral parity and zero silently dropped features.
 
-## How the CLI and Agent Work Together
+## Non-Negotiable Rules
 
-`rustifinizer` is **not** a magic deterministic transpiler. Its CLI handles the
-mechanical, repeatable parts deterministically, and **you (the LLM agent)** do
-the real engineering work of porting the logic:
-
-| Stage | Owner | Responsibility |
-| --- | --- | --- |
-| **1. Analyze & Inventory** | `rustifinizer analyze` | Walk the repo, extract modules, structs/classes, functions, HTTP routes, dependencies, and static assets. |
-| **2. Architecture Blueprint** | `rustifinizer plan` | Design workspace layout, crate mappings, concurrency/error strategies, and `ARCHITECTURE.md`. |
-| **3. Compiling Scaffold** | `rustifinizer convert` | Emit `Cargo.toml`, module files, `MIGRATION_MAP.md`, copied static assets, and compiling stubs preserving original source lines in comments. |
-| **4. Semantic Rust Port** | **LLM Agent (You)** | Replace every stub with real idiomatic Rust, fix inferred types/ownership/error handling, and wire real routes, status codes, and state. |
-| **5. Behavioral Verification** | **LLM Agent + `rustifinizer verify --strict`** | Replace smoke tests with real behavioral parity tests and verify `cargo check`, `cargo clippy`, `cargo test`, 100% route/symbol parity, and **0 stubs remaining**. |
-
----
-
-## Prerequisites (Optional CLI Acceleration)
-
-If working inside the `rustifinizer` repository or with `rustifinizer` on `PATH`:
-
-```bash
-cargo build --release -p rustifinizer-cli
-```
-
-- Binary path: `target/release/rustifinizer` (or `target\release\rustifinizer.exe` on Windows).
-- Alternatively invoke via `cargo run -p rustifinizer-cli -- <subcommand>`.
-- **Windows MSVC note**: Ensure `link.exe` is on `PATH` (e.g., via VS Developer Command Prompt or `vcvars64.bat`).
-
-**No-Binary Fallback:** If the `rustifinizer` binary is not installed or cannot
-be built in the current environment, execute Steps 1–5 directly using your
-standard file-reading, editing, and `cargo` tools while following the exact
-same architecture, crate-mapping, and verification standards below.
+1. **Never drop behavior silently.** Every public function, CLI flag, HTTP route, status code, JSON field, middleware, background job, config/env var, and static asset must be inventoried and accounted for.
+2. **Never leave stubs behind.** Zero `todo!()`, `unimplemented!()`, placeholder handlers, or skipped edge cases at completion.
+3. **Write idiomatic Rust, not translated syntax.** Do not transliterate dynamic-language patterns into `HashMap<String, serde_json::Value>`, `.clone()` everywhere, or `.unwrap()` chains. Read `references/rust-idioms.md`.
+4. **Verify behavior, not just compilation.** A compiling crate with smoke tests is not a finished port. Assert real inputs, outputs, error paths, and stateful flows.
+5. **Do not invent missing requirements.** If the source codebase has ambiguous runtime behavior, dead code, or a major tradeoff (e.g., async vs sync, embedded SQLite vs Postgres, keeping vs dropping a legacy endpoint), flag it explicitly to the user.
 
 ---
 
 ## End-to-End Porting Workflow
 
-Follow every step in order. **Never stop after Step 3**—a scaffold with stubs is
-only the starting point, not a completed port.
+Follow all five phases in order. Do not skip phases or stop at a partial skeleton.
 
-### 1. Analyze the Source Codebase
+### Phase 1: Source Audit & Behavioral Inventory
 
-Run the analyzer to get a deterministic inventory of languages, frameworks,
-modules, structs/classes, functions, HTTP routes, dependencies, and assets:
+Read the repository structure, build/dependency manifests, entry points, and existing tests before writing any Rust.
 
-```bash
-rustifinizer analyze <source_path>
-# Machine-readable IR:
-rustifinizer analyze <source_path> --json
-```
+Create `<output_dir>/MIGRATION_CHECKLIST.md` capturing:
+- **Entry points & interfaces**: binaries, CLI flags/subcommands, exit codes, stdin/stdout contracts, or library exports.
+- **HTTP/RPC surface** (if applicable): every method, path, path/query params, headers, auth/middleware, status codes (`200`, `201`, `400`, `401`, `404`, `409`, `500`), request/response JSON shapes, and static assets/templates.
+- **Core domain logic**: every module, struct/class, pure algorithm, state transition, validation rule, and side effect.
+- **State, I/O & config**: env vars, config files, databases, caches, filesystem paths, background tasks, and graceful shutdown.
+- **Existing tests**: list existing test suites and fixtures to port as behavioral parity baselines.
 
-Read the actual source files as well—heuristic analyzers can miss dynamic
-routes, middleware, decorators, macros, or implicit state. Confirm:
-- Primary language(s) and frameworks (`flask`, `fastapi`, `express`, `cmake`, etc.).
-- Every HTTP route, status code, request/response schema, and static asset (`templates/`, `static/`, `public/`).
-- Persistence, config/env vars, background tasks, and error behavior.
+If the source codebase has a working test suite, run it first (when feasible) to establish ground-truth behavior.
 
-### 2. Design the Idiomatic Rust Architecture
+### Phase 2: Idiomatic Rust Architecture Blueprint
 
-Generate the architectural blueprint (`ARCHITECTURE.md`):
+Before generating code, read `references/architecture-blueprint.md` and `references/crate-mappings.md`, then write `<output_dir>/ARCHITECTURE.md`:
+1. **Crate & layer layout**: Choose `Library + binary` (`src/lib.rs` + `src/main.rs`) or a `Cargo workspace`, separating pure domain logic from HTTP/CLI/DB adapters with dependencies pointing inward.
+2. **Crate selection**: Pick standard, well-maintained crates with minimal feature flags. Avoid pulling in `tokio` or heavy dependencies when `std` suffices.
+3. **Domain, state & error model**: Define core `struct`s, tagged `enum`s, error hierarchy (`thiserror` for typed domain errors, `anyhow` at the binary edge), concurrency model, and shared state ownership (`AppState`, pools, `Arc<RwLock<_>>`, or channels).
+4. **Module map & slice order**: Map source files to idiomatic Rust modules—consolidating fragmented files or splitting god-files where it improves clarity—while recording every mapping in `MIGRATION_CHECKLIST.md` and defining the vertical-slice porting order.
 
-```bash
-rustifinizer plan <source_path> --out ARCHITECTURE.md
-# Machine-readable plan:
-rustifinizer plan <source_path> --json
-```
+For large repositories (>15 files or multiple services), present `ARCHITECTURE.md` and the vertical-slice porting order to the user before coding.
 
-Review and refine the architecture before writing code:
-- **Layout**: `SingleBinaryCrate`, `SingleLibraryAndBinary`, or `MultiCrateWorkspace`.
-- **Standard Crate Mappings**:
-  - Flask / FastAPI / Express → `axum` + `tokio` + `tower-http` (`ServeDir`) + `serde` / `serde_json`
-  - `requests` / `httpx` / `axios` / `curl` → `reqwest`
-  - `argparse` / `click` / `commander` → `clap`
-  - `sqlalchemy` / `prisma` / `psycopg2` → `sqlx`
-  - `logging` / `spdlog` / `pino` → `tracing` + `tracing-subscriber`
-  - Custom exceptions / error classes → `thiserror` (libraries) / `anyhow` (binaries)
+### Phase 3: Scaffold & Core Domain First
 
-### 3. Generate the Compiling Scaffold
+1. Initialize the Rust project (`Cargo.toml`, `src/lib.rs`, `src/main.rs`) with clean, minimal dependencies.
+2. Copy any static assets, templates, migrations, or fixtures that the app serves or embeds.
+3. Implement core domain types, configuration loading, and error types first.
+4. Run `cargo check --all-targets` immediately to establish a green baseline.
 
-Choose the target runtime mode:
+### Phase 4: Incremental Vertical-Slice Porting
 
-| Runtime | Flag | When to Use |
-| --- | --- | --- |
-| **Idiomatic** *(default)* | `--runtime idiomatic` | Production Rust targeting `axum`, `tokio`, `serde`, `tower-http`, `tracing`, and `thiserror`. |
-| **Standalone** | `--runtime standalone` | Zero-dependency Rust `std` output (including a multi-threaded HTTP/1.1 + static asset server) that compiles and runs completely offline. |
+Consult `references/rust-idioms.md` and port the codebase slice by slice (e.g., core math/domain → persistence/state → API routes/CLI commands → middleware/assets):
 
-Generate the scaffold:
+1. **Read the original source file carefully**—do not guess function behavior from filenames or signatures.
+2. **Preserve exact external contracts**:
+   - Match JSON field names (`#[serde(rename = "...")]` or `#[serde(rename_all = "camelCase")]` where needed).
+   - Match HTTP status codes, content types, error payload shapes, CLI flags, and exit codes.
+   - Preserve numeric precision, sorting order, pagination defaults, and boundary conditions.
+3. **Apply real Rust idioms**:
+   - Use `enum`s for states, variants, and protocol messages instead of string flags or optional-field bags.
+   - Return `Result<T, E>` and propagate with `?`; never `.unwrap()` or `.expect()` on untrusted user/network/file input.
+   - Borrow (`&str`, `&[T]`, `&T`) in function parameters unless ownership is genuinely needed.
+   - Avoid blocking operations inside `tokio` async handlers (use async I/O or `tokio::task::spawn_blocking`).
+4. **Check off each item in `MIGRATION_CHECKLIST.md`** as you port it, and run `cargo check --all-targets && cargo test` after every slice.
 
-```bash
-# Production idiomatic Rust scaffold:
-rustifinizer convert <source_path> -o <output_path> --runtime idiomatic
+### Phase 5: Behavioral Parity Tests & Strict Verification Gate
 
-# Zero-dependency offline scaffold:
-rustifinizer convert <source_path> -o <output_path> --runtime standalone --verify
-```
-
-Useful flags:
-- `--no-assets` — skip copying static website assets into `assets/`.
-- `--no-tests` — skip generating starter `tests/parity_tests.rs`.
-
-### 4. Port All Logic into Real Idiomatic Rust (Mandatory)
-
-Inspect `<output_path>/MIGRATION_MAP.md` and every file under `<output_path>/src/`:
-
-1. **Eliminate every stub**: Search for `// Original .* body preserved for manual/LLM refinement`, `todo!(`, and `unimplemented!(`. Implement the real logic for every single function, method, and HTTP handler by reading the original source file.
-2. **Fix scaffolded types & signatures**: Replace overly literal or placeholder types (e.g., `HashMap<String, HashMap<String, String>>` or default `String` params) with real Rust types (`struct` + `#[derive(Serialize, Deserialize)]`, enums, `Option<T>`, `Result<T, AppError>`, `&str` / slices, `&mut self` where state mutates).
-3. **Wire real state & HTTP semantics**:
-   - Use proper shared state (`Arc<RwLock<...>>` / `axum::extract::State` / `std::sync::Mutex`) instead of disconnected stub handlers.
-   - Preserve exact HTTP methods, paths, status codes (e.g. `201 Created`, `400 Bad Request`, `404 Not Found`), content types, and JSON payload shapes.
-   - Serve preserved static assets and templates cleanly.
-4. **Remove scaffold lint suppressions** (`#![allow(dead_code, unused_variables, ...)]`) once implementation is complete and fix real compiler/clippy warnings.
-
-### 5. Write Behavioral Parity Tests & Run Strict Verification
-
-Do **not** rely on the generated smoke tests (`let _ = my_fn();`) as proof of parity.
-
-1. Upgrade `<output_path>/tests/parity_tests.rs` (and unit tests) to assert **actual behavior**:
-   - Concrete inputs → expected outputs matching the original codebase.
-   - Edge cases and error paths.
-   - For web apps: real HTTP status codes, headers, JSON response fields, and stateful flows (e.g., `POST` creates an item that `GET` subsequently returns).
-2. Run strict verification until everything passes:
+1. **Write real parity tests** in `tests/` (integration tests) and `#[cfg(test)]` modules (unit tests):
+   - Port existing test cases from the source repo.
+   - Test happy paths, edge cases, invalid inputs, and error status codes.
+   - For web apps, test full request/response lifecycles (e.g., `tower::ServiceExt::oneshot` with `axum::Router` or an ephemeral local port) including stateful flows (`POST` → `GET` → `PATCH` → `DELETE`).
+   - For CLIs, test actual invocations, stdout/stderr, and exit codes.
+2. **Remove temporary lint suppressions** (`#![allow(dead_code, unused_variables, ...)]`) and fix real warnings cleanly.
+3. **Run the verification script** bundled with this skill:
 
 ```bash
-cargo clippy --all-targets
-rustifinizer verify <source_path> <output_path> --strict
+python3 <skill_dir>/scripts/verify_port.py <output_dir>
 ```
 
-A port is **complete** only when all five checks pass:
-- `cargo check`: **PASS**
-- `cargo clippy --all-targets`: **PASS** (no warnings)
-- `cargo test`: **PASS** (with real behavioral assertions)
-- `Route Parity` & `Symbol Parity`: **100.0%**
-- `Stubs Left`: **0**
+*(On Windows, use `python` or `py -3` if `python3` is unavailable. If Python is unavailable, run `cargo check --all-targets`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and search `src/` for `todo!(`, `unimplemented!(`, `FIXME`, and `.unwrap()` manually.)*
+
+### Completion Criteria
+
+A port is complete **only** when every one of these passes:
+- `cargo check --all-targets` passes with zero errors.
+- `cargo clippy --all-targets -- -D warnings` passes with zero warnings.
+- `cargo test` passes with real behavioral assertions (not placeholder smoke tests).
+- `verify_port.py` reports **0 stubs** (`todo!()`, `unimplemented!()`, stub markers) in `src/`.
+- **100% of `MIGRATION_CHECKLIST.md`** items are implemented and checked off (or explicitly deferred with user approval).
+
+---
+
+## Bundled Resources
+
+- `references/architecture-blueprint.md` — Crate layout, layering, ownership/concurrency architecture, error boundaries, and the `ARCHITECTURE.md` template.
+- `references/crate-mappings.md` — Idiomatic Rust crate mappings for Python, JS/TS, Go, C/C++, Java, Ruby, PHP, and C#.
+- `references/rust-idioms.md` — Concrete before/after patterns for writing real, idiomatic Rust during migrations.
+- `scripts/verify_port.py` — Zero-dependency verification gate (`cargo check`, `cargo clippy`, `cargo test`, and stub/unwrap/lint-suppression audit).
